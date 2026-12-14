@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberfall Tactics — a turn-based tactics game</title>
+<style>
+  :root {
+    --ink: #f3e9d2;
+    --ink-dim: #c9b995;
+    --panel: #1d1a2e;
+    --panel-edge: #4a3f6b;
+    --accent: #ffb454;
+    --accent-2: #ff7847;
+    --ally: #57c7ff;
+    --enemy: #ff5d73;
+    --good: #7fe08a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    background:
+      radial-gradient(1100px 620px at 50% -10%, #3a2b5c 0%, transparent 60%),
+      radial-gradient(900px 700px at 85% 110%, #57263a 0%, transparent 55%),
+      linear-gradient(160deg, #141126 0%, #0c0a1a 100%);
+    font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+    color: var(--ink);
+    padding: 18px;
+  }
+  #stage {
+    display: flex; gap: 14px; align-items: stretch;
+    background: rgba(16, 13, 32, 0.72);
+    border: 1px solid var(--panel-edge);
+    border-radius: 18px;
+    padding: 14px;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.07);
+  }
+  #board-wrap { position: relative; border-radius: 12px; overflow: hidden; line-height: 0;
+    box-shadow: 0 0 0 1px #000, 0 14px 40px rgba(0,0,0,0.55); }
+  canvas#board { display: block; cursor: pointer; }
+  #banner {
+    position: absolute; left: 0; right: 0; top: 42%;
+    text-align: center; pointer-events: none;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 54px; font-weight: 700; letter-spacing: 6px;
+    color: #fff6e0; text-shadow: 0 4px 24px rgba(0,0,0,0.85), 0 0 42px rgba(255,150,60,0.55);
+    opacity: 0; transform: scale(0.92);
+    transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+  #banner.show { opacity: 1; transform: scale(1); }
+  #overlay {
+    position: absolute; inset: 0; display: none;
+    flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    background: radial-gradient(640px 420px at 50% 38%, rgba(64,38,92,0.55), rgba(10,8,24,0.88) 78%);
+    text-align: center; padding: 30px;
+  }
+  #overlay.show { display: flex; }
+  #overlay h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 64px; letter-spacing: 4px; line-height: 1.02;
+    background: linear-gradient(180deg, #fff3cf 20%, #ffb454 58%, #ff7847 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 6px 22px rgba(255,120,40,0.35));
+  }
+  #overlay .sub { font-size: 17px; color: var(--ink-dim); letter-spacing: 2.5px; text-transform: uppercase; }
+  #overlay p { max-width: 560px; font-size: 16px; line-height: 1.55; color: var(--ink); }
+  .btn {
+    font: inherit; font-weight: 700; letter-spacing: 1.5px; cursor: pointer;
+    color: #2a1602; background: linear-gradient(180deg, #ffd98a, #ff9d45);
+    border: 0; border-radius: 999px; padding: 13px 38px; font-size: 18px;
+    box-shadow: 0 8px 26px rgba(255,140,50,0.45), inset 0 1px 0 #fff8;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn.ghost {
+    color: var(--ink); background: rgba(255,255,255,0.06);
+    border: 1px solid var(--panel-edge); box-shadow: none;
+    padding: 9px 22px; font-size: 14px;
+  }
+  #side { width: 292px; display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: linear-gradient(180deg, rgba(46,38,78,0.85), rgba(29,26,46,0.92));
+    border: 1px solid var(--panel-edge); border-radius: 14px; padding: 13px 15px;
+  }
+  .card h2 {
+    font-size: 12px; letter-spacing: 3px; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 9px; font-weight: 700;
+  }
+  #objective { font-size: 15px; line-height: 1.5; }
+  #objective b { color: var(--accent); }
+  #turnline { display: flex; justify-content: space-between; align-items: baseline; }
+  #turnline .phase { font-family: Georgia, serif; font-size: 21px; font-weight: 700; }
+  #turnline .round { color: var(--ink-dim); font-size: 13px; letter-spacing: 1.5px; }
+  #order { list-style: none; display: flex; flex-direction: column; gap: 3px; }
+  #order li {
+    display: flex; align-items: center; gap: 9px; font-size: 13.5px;
+    padding: 3px 8px; border-radius: 8px; background: rgba(255,255,255,0.04);
+  }
+  #order li.acted { opacity: 0.38; }
+  #order li.active { outline: 1px solid var(--accent); background: rgba(255,180,84,0.13); }
+  #order .dot { width: 11px; height: 11px; border-radius: 50%; flex: none;
+    box-shadow: inset 0 -2px 3px rgba(0,0,0,0.45), 0 0 0 1px rgba(0,0,0,0.5); }
+  #order .hp { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--ink-dim); font-size: 13px; }
+  #inspect { min-height: 118px; font-size: 14px; line-height: 1.5; }
+  #inspect .name { font-family: Georgia, serif; font-size: 20px; font-weight: 700; }
+  #inspect .cls { color: var(--ink-dim); letter-spacing: 1.5px; text-transform: uppercase; font-size: 11px; }
+  .statgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  .statgrid div { background: rgba(0,0,0,0.28); border-radius: 8px; padding: 5px 0; text-align: center; }
+  .statgrid b { display: block; font-size: 17px; }
+  .statgrid span { font-size: 10px; letter-spacing: 1.5px; color: var(--ink-dim); text-transform: uppercase; }
+  #forecast { display: none; font-size: 14px; line-height: 1.55; }
+  #forecast.show { display: block; }
+  #forecast .hit { color: var(--accent); font-weight: 700; }
+  #controls { display: flex; gap: 9px; }
+  #controls .btn { flex: 1; padding: 11px 0; font-size: 15px; }
+  #hint { font-size: 12.5px; color: var(--ink-dim); line-height: 1.55; }
+  kbd {
+    background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.22);
+    border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px;
+  }
+</style>
+</head>
+<body>
+  <main id="stage">
+    <section id="board-wrap">
+      <canvas id="board" width="768" height="576"></canvas>
+      <div id="banner"></div>
+      <div id="overlay">
+        <div class="sub" id="ov-sub">A turn-based tactics game</div>
+        <h1 id="ov-title">EMBERFALL<br>TACTICS</h1>
+        <p id="ov-text">The Ashen Court has seized the Ember Ford. Lead five heroes across
+          forest, river and ruin — outrange their archers, hold the fort, and rout
+          every enemy on the map.</p>
+        <button class="btn" id="ov-btn">Begin the battle</button>
+      </div>
+    </section>
+    <aside id="side">
+      <div class="card">
+        <div id="turnline">
+          <span class="phase" id="phase">Your move</span>
+          <span class="round" id="round">ROUND 1</span>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Objective</h2>
+        <div id="objective">Rout the <b>Ashen Court</b> — defeat all <b id="foe-count">6</b> enemies.
+          Forests and forts grant cover; the fort mends its holder each round.</div>
+      </div>
+      <div class="card">
+        <h2>Turn order</h2>
+        <ol id="order"></ol>
+      </div>
+      <div class="card">
+        <h2>Unit</h2>
+        <div id="inspect">Select a hero to see its move and attack ranges.</div>
+        <div id="forecast"></div>
+      </div>
+      <div id="controls">
+        <button class="btn" id="end-turn">End turn</button>
+        <button class="btn ghost" id="restart">Restart</button>
+      </div>
+      <div id="hint">Click a hero, then a blue tile to move and a red foe to strike.
+        <kbd>Esc</kbd> cancels, <kbd>E</kbd> ends the turn, <kbd>R</kbd> restarts.</div>
+    </aside>
+  </main>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
